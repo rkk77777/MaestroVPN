@@ -98,6 +98,8 @@
     }
     .status-ok { background: rgba(34, 197, 94, 0.14); color: var(--ok); }
     .status-off { background: rgba(239, 68, 68, 0.14); color: var(--warn); }
+    .status-wait { background: rgba(59, 130, 246, 0.14); color: #93c5fd; }
+
     .server-box {
       display: flex;
       justify-content: space-between;
@@ -108,20 +110,38 @@
       border: 1px solid var(--border);
       margin-top: 10px;
     }
+    .server-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .flag-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      background: #141c2c;
+      border: 1px solid var(--border);
+    }
     .actions { display: flex; gap: 10px; margin-top: 14px; }
-    a.btn {
+    button.btn {
       flex: 1;
       text-align: center;
-      text-decoration: none;
+      border: 0;
       border-radius: 12px;
       padding: 12px 14px;
       font-size: 14px;
       font-weight: 600;
       background: var(--accent);
       color: #fff;
+      cursor: pointer;
     }
-    a.btn:hover { background: var(--accent-hover); }
-    .btn-disabled { opacity: 0.45; pointer-events: none; }
+    button.btn:hover { background: var(--accent-hover); }
+    button.btn.selected { background: #16a34a; }
+    .hidden { display: none !important; }
+
     .tariff-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -154,18 +174,24 @@
     <div class="card">
       <h1 class="title">Maestro VPN</h1>
       <p class="sub" id="sub-meta">Проверка подписки...</p>
-      <div id="status-pill" class="status-badge status-off">Подписка неактивна</div>
+      <div id="status-pill" class="status-badge status-wait">Проверяем...</div>
 
-      <div class="server-box">
-        <div>
-          <div style="font-weight: 600;">🇩🇪 Германия</div>
-          <div class="sub">Персональный доступ по UUID</div>
+      <div id="germany-section" class="hidden">
+        <div class="server-box">
+          <div class="server-left">
+            <div class="flag-icon" aria-label="Германия">🇩🇪</div>
+            <div>
+              <div style="font-weight: 600;">Германия</div>
+              <div class="sub" id="germany-sub">Персональный доступ</div>
+            </div>
+          </div>
+          <div style="font-size: 12px; color: var(--ok);">Активен</div>
         </div>
-        <div style="font-size: 12px; color: var(--ok);">Активен</div>
-      </div>
 
-      <div class="actions">
-        <a id="happ-btn" class="btn btn-disabled" href="#">Перейти в Happ</a>
+        <div class="actions">
+          <button type="button" id="germany-btn" class="btn">Подключить</button>
+        </div>
+        <p class="sub" id="germany-hint" style="margin-top: 8px;"></p>
       </div>
     </div>
 
@@ -197,9 +223,7 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "https://YOUR_PROJECT.supabase.co";
-    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
-    const SUB_GATEWAY_URL = "https://your-sub-gateway.example.com";
+    const BACKEND_URL = "https://s-25411.de21.h1cloud.click";
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
@@ -207,64 +231,68 @@
       tg.expand();
     }
 
-    const userId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
-      ? tg.initDataUnsafe.user.id
-      : null;
-
     const subMetaEl = document.getElementById("sub-meta");
     const statusPillEl = document.getElementById("status-pill");
-    const happBtn = document.getElementById("happ-btn");
+    const germanySectionEl = document.getElementById("germany-section");
+    const germanySubEl = document.getElementById("germany-sub");
+    const germanyBtnEl = document.getElementById("germany-btn");
+    const germanyHintEl = document.getElementById("germany-hint");
 
-    async function sbFetch(path) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
-        }
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+    let clickCounter = 0;
+    germanyBtnEl.addEventListener("click", (e) => {
+      e.preventDefault();
+      clickCounter += 1;
+      germanyBtnEl.classList.add("selected");
+      germanyBtnEl.textContent = "Германия выбрана";
+      germanyHintEl.textContent = `Кнопка нажата (${clickCounter}) — переход пока не привязан`;
+    });
+
+    function showInactive(titleText, descText) {
+      germanySectionEl.classList.add("hidden");
+      statusPillEl.textContent = titleText;
+      statusPillEl.className = "status-badge status-off";
+      subMetaEl.textContent = descText;
     }
 
     async function loadAppState() {
-      try {
-        let activeSub = null;
-        if (userId) {
-          const rows = await sbFetch(`vpn_subscriptions?user_id=eq.${userId}&limit=1`);
-          if (rows && rows.length > 0) {
-            const r = rows[0];
-            const notExpired = !r.expires_at || new Date(r.expires_at).getTime() > Date.now();
-            if (r.is_active && notExpired && r.sub_token) {
-              activeSub = r;
-            }
-          }
-        }
+      const initData = tg && tg.initData ? tg.initData : "";
+      if (!initData) {
+        showInactive("Сессия не найдена", "Откройте Mini App через кнопку в боте Telegram");
+        return;
+      }
 
-        if (!activeSub) {
-          statusPillEl.textContent = "Подписка неактивна";
-          statusPillEl.className = "status-badge status-off";
-          subMetaEl.textContent = "Оформите тариф или активируйте код в боте";
-          happBtn.classList.add("btn-disabled");
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/miniapp/session`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.valid) {
+          showInactive("Ошибка проверки", "Сервер не подтвердил сессию Telegram");
           return;
         }
 
-        const expFormatted = activeSub.expires_at
-          ? new Date(activeSub.expires_at).toLocaleDateString("ru-RU")
-          : "бессрочно";
-        const devLimit = activeSub.devices_limit || 4;
+        const sub = data.subscription || {};
+        if (data.sub_state === "active" && sub.is_active) {
+          const expFormatted = sub.expires_at
+            ? new Date(sub.expires_at).toLocaleDateString("ru-RU")
+            : "бессрочно";
+          const devLimit = sub.devices_limit || 4;
 
-        statusPillEl.textContent = "Подписка активна";
-        statusPillEl.className = "status-badge status-ok";
-        subMetaEl.textContent = `До: ${expFormatted} • Устройств: ${devLimit}`;
-
-        const personalSubUrl = `${SUB_GATEWAY_URL}/sub/${activeSub.sub_token}`;
-        happBtn.href = `happ://add/${encodeURIComponent(personalSubUrl)}`;
-        happBtn.classList.remove("btn-disabled");
-      } catch (err) {
-        statusPillEl.textContent = "Ошибка загрузки";
-        statusPillEl.className = "status-badge status-off";
-        subMetaEl.textContent = "Не удалось получить статус подписки";
-        happBtn.classList.add("btn-disabled");
+          statusPillEl.textContent = "Подписка активна";
+          statusPillEl.className = "status-badge status-ok";
+          subMetaEl.textContent = `До: ${expFormatted} • Устройств: ${devLimit}`;
+          germanySubEl.textContent = `Лимит устройств: ${devLimit}`;
+          germanySectionEl.classList.remove("hidden");
+        } else if (data.sub_state === "expired") {
+          showInactive("Подписка истекла", "Продлите тариф в боте для доступа к серверам");
+        } else {
+          showInactive("Подписка неактивна", "Оформите тариф или активируйте промокод в боте");
+        }
+      } catch (_) {
+        showInactive("Ошибка загрузки", "Не удалось связаться с сервером проверки подписки");
       }
     }
 
