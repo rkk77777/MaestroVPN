@@ -21,7 +21,7 @@
       margin-bottom: 14px;
     }
     .title { font-size: 20px; font-weight: 700; margin: 0 0 8px; }
-    .muted { color: #9aa5be; font-size: 13px; margin: 0 0 12px; }
+    .muted { color: #9aa5be; font-size: 13px; margin: 0 0 12px; line-height: 1.45; }
     .badge-off {
       display: inline-block;
       background: rgba(239, 68, 68, 0.16);
@@ -37,6 +37,16 @@
       background: rgba(34, 197, 94, 0.16);
       color: #4ade80;
       border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-warn {
+      display: inline-block;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 12px;
@@ -61,6 +71,17 @@
       background: #1f2738;
       color: #e5e7eb;
       border: 1px solid #2e3952;
+    }
+    .sub-link-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #101520;
+      border: 1px solid #252d40;
+      border-radius: 10px;
+      font-size: 12px;
+      color: #cbd5e1;
+      word-break: break-all;
+      user-select: all;
     }
     .grid {
       display: grid;
@@ -91,22 +112,28 @@
       font-size: 12px;
       color: #9aa5be;
       text-align: center;
+      line-height: 1.4;
     }
   </style>
 </head>
 <body>
   <div class="card">
     <h1 class="title">Maestro VPN</h1>
-    <div id="statusBadge" class="badge-off">Подписка неактивна</div>
-    <p id="subInfo" class="muted" style="margin-top: 10px;">Оформите подписку, чтобы открыть серверы и подключение в Happ.</p>
+    <div id="statusBadge" class="badge-off">Проверка статуса...</div>
+    <p id="subInfo" class="muted" style="margin-top: 10px;">Проверяем сессию и подписку...</p>
+
     <div id="activeAccessBlock" style="display: none;">
       <a id="happBtn" class="btn" href="#">📲 Открыть в Happ</a>
-      <div class="hint-note">Нажмите «Открыть» в окне iPhone — подписка добавится автоматически</div>
+      <button id="copySubBtn" class="btn btn-secondary" type="button">📋 Скопировать ссылку подписки</button>
+      <div id="subLinkPreview" class="sub-link-box" style="display: none;"></div>
+      <div id="happStatusHint" class="hint-note">
+        Нажмите кнопку для открытия HAPP. Если приложение не открылось автоматически — скопируйте ссылку выше и вставьте её в HAPP вручную.
+      </div>
     </div>
   </div>
 
   <div id="lockedServersCard" class="card">
-    <div class="locked-note">
+    <div id="lockedNoteText" class="locked-note">
       🔒 Доступ к конфигам и списку стран открывается только при активной подписке.
     </div>
   </div>
@@ -144,58 +171,137 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "https://eccfkiuynfuaawilsulu.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_kkLntX7_Yl9KBIUiv0PJ0w_muQbKj4X";
-    const SUB_GATEWAY_URL = "https://s-25411.de21.h1cloud.click";
+    const VERIFY_INITDATA_URL = "";
+    const SUB_GATEWAY_URL = "";
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
-      tg.ready();
-      tg.expand();
-    }
-
-    const userId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
-
-    function triggerHappOpen(happUrl) {
-      if (!happUrl) return;
       try {
-        if (window.top && window.top !== window) {
-          window.top.location.href = happUrl;
-          return;
-        }
+        tg.ready();
+        tg.expand();
       } catch (_) {}
-      window.location.href = happUrl;
     }
 
-    function renderLocked() {
-      document.getElementById("statusBadge").className = "badge-off";
-      document.getElementById("statusBadge").textContent = "Подписка неактивна";
-      document.getElementById("subInfo").textContent = "Без активной подписки серверы и конфиги скрыты.";
+    const platform = (tg && tg.platform ? String(tg.platform) : "").toLowerCase();
+    const isIOS = platform.includes("ios") || /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+
+    let currentSubUrl = "";
+
+    function setBadge(type, label) {
+      const el = document.getElementById("statusBadge");
+      el.className = type === "on" ? "badge-on" : type === "warn" ? "badge-warn" : "badge-off";
+      el.textContent = label;
+    }
+
+    function renderLocked(reasonText, badgeLabel = "Подписка неактивна", badgeType = "off") {
+      currentSubUrl = "";
+      setBadge(badgeType, badgeLabel);
+      document.getElementById("subInfo").textContent = reasonText;
       document.getElementById("activeAccessBlock").style.display = "none";
       document.getElementById("unlockedServersCard").style.display = "none";
       document.getElementById("lockedServersCard").style.display = "block";
+      document.getElementById("lockedNoteText").textContent =
+        "🔒 Доступ к конфигам и списку стран открывается только при активной подписке.";
+    }
+
+    function renderBlockedOrError(errText, badgeLabel = "Проверка не пройдена") {
+      currentSubUrl = "";
+      setBadge("warn", badgeLabel);
+      document.getElementById("subInfo").textContent = errText;
+      document.getElementById("activeAccessBlock").style.display = "none";
+      document.getElementById("unlockedServersCard").style.display = "none";
+      document.getElementById("lockedServersCard").style.display = "block";
+      document.getElementById("lockedNoteText").textContent =
+        "⚠️ Подписка не отображается, пока сервер не подтвердит подлинную сессию Telegram.";
+    }
+
+    async function copyTextFallback(text) {
+      if (!text) return false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (_) {}
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function openHappScheme(happUrl, e) {
+      const hint = document.getElementById("happStatusHint");
+      if (!happUrl) {
+        if (e) e.preventDefault();
+        return;
+      }
+
+      if (isIOS) {
+        setTimeout(() => {
+          if (!document.hidden && hint) {
+            hint.textContent =
+              "Если HAPP не открылся автоматически на iPhone — скопируйте ссылку подписки кнопкой ниже и добавьте её вручную в HAPP.";
+          }
+        }, 1200);
+        return;
+      }
+
+      if (e) e.preventDefault();
+      try {
+        if (window.top && window.top !== window) {
+          window.top.location.href = happUrl;
+        } else {
+          window.location.href = happUrl;
+        }
+      } catch (_) {
+        window.location.href = happUrl;
+      }
+      setTimeout(() => {
+        if (!document.hidden && hint) {
+          hint.textContent =
+            "Если HAPP не открылся автоматически — скопируйте ссылку подписки выше и вставьте в приложение.";
+        }
+      }, 1200);
     }
 
     function renderUnlocked(sub) {
-      const expDate = sub.expires_at ? new Date(sub.expires_at).toLocaleString("ru-RU") : "";
+      const expMs = sub && sub.expires_at ? Date.parse(sub.expires_at) : NaN;
+      if (Number.isNaN(expMs) || expMs <= Date.now()) {
+        renderLocked("Срок подписки истёк или не указан.", "Подписка неактивна", "off");
+        return;
+      }
+      const expDate = new Date(expMs).toLocaleString("ru-RU");
       const devices = sub.devices_limit || 4;
-      document.getElementById("statusBadge").className = "badge-on";
-      document.getElementById("statusBadge").textContent = "Подписка активна";
+      setBadge("on", "Подписка активна");
       document.getElementById("subInfo").textContent = `До: ${expDate} • Устройств: ${devices}`;
 
-      const subUrl = sub.sub_token ? `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(sub.sub_token)}` : "";
+      const token = sub.sub_token ? String(sub.sub_token).trim() : "";
+      const gatewayBase = SUB_GATEWAY_URL ? SUB_GATEWAY_URL.replace(/\/+$/, "") : "";
+      const subUrl = token && gatewayBase ? `${gatewayBase}/sub/${encodeURIComponent(token)}` : "";
       const happUrl = subUrl ? `happ://add/${encodeURIComponent(subUrl)}` : "";
+      currentSubUrl = subUrl;
 
       const happBtn = document.getElementById("happBtn");
+      const preview = document.getElementById("subLinkPreview");
       happBtn.href = happUrl || "#";
-      happBtn.onclick = (e) => {
-        if (!happUrl) {
-          e.preventDefault();
-          return;
-        }
-        e.preventDefault();
-        triggerHappOpen(happUrl);
-      };
+      happBtn.onclick = (e) => openHappScheme(happUrl, e);
+
+      if (subUrl) {
+        preview.style.display = "block";
+        preview.textContent = subUrl;
+      } else {
+        preview.style.display = "none";
+      }
 
       document.getElementById("activeAccessBlock").style.display = subUrl ? "block" : "none";
       document.getElementById("unlockedServersCard").style.display = "block";
@@ -203,38 +309,77 @@
     }
 
     async function checkSubscription() {
-      if (!userId) {
-        renderLocked();
+      const rawInitData = tg && tg.initData ? String(tg.initData).trim() : "";
+      if (!VERIFY_INITDATA_URL) {
+        renderBlockedOrError(
+          "Не настроен адрес серверной проверки initData. Доступ к подписке отключён.",
+          "Сервер не настроен"
+        );
         return;
       }
+      if (!rawInitData) {
+        renderBlockedOrError(
+          "Отсутствует Telegram initData. Откройте Mini App внутри Telegram-бота.",
+          "Нет подписи сессии"
+        );
+        return;
+      }
+
       try {
-        const url = `${SUPABASE_URL}/rest/v1/vpn_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=is_active,expires_at,devices_limit,sub_token&limit=1`;
-        const res = await fetch(url, {
-          headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
-          }
+        const res = await fetch(VERIFY_INITDATA_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: rawInitData })
         });
+
         if (!res.ok) {
-          renderLocked();
+          renderBlockedOrError(
+            `Сервер отклонил или не смог проверить сессию (HTTP ${res.status}).`,
+            "Ошибка проверки"
+          );
           return;
         }
-        const rows = await res.json();
-        if (!rows || !rows.length) {
-          renderLocked();
+
+        const data = await res.json();
+        if (!data || data.valid !== true || !data.user_id) {
+          renderBlockedOrError(
+            "Подпись Telegram initData не прошла проверку или сессия устарела.",
+            "Сессия недействительна"
+          );
           return;
         }
-        const row = rows[0];
-        const notExpired = !row.expires_at || new Date(row.expires_at).getTime() > Date.now();
-        if (row.is_active && notExpired) {
-          renderUnlocked(row);
-        } else {
-          renderLocked();
+
+        const sub = data.subscription;
+        if (!sub || !sub.is_active || !sub.expires_at) {
+          renderLocked("Оформите подписку, чтобы открыть серверы и подключение в HAPP.");
+          return;
         }
+
+        const expMs = Date.parse(sub.expires_at);
+        if (Number.isNaN(expMs) || expMs <= Date.now()) {
+          renderLocked("Срок подписки истёк. Оформите или продлите тариф в боте.", "Подписка истекла", "off");
+          return;
+        }
+
+        renderUnlocked(sub);
       } catch (_) {
-        renderLocked();
+        renderBlockedOrError(
+          "Сервер проверки подписки недоступен. Попробуйте открыть Mini App позже.",
+          "Сервер недоступен"
+        );
       }
     }
+
+    document.getElementById("copySubBtn").onclick = async () => {
+      const btn = document.getElementById("copySubBtn");
+      if (!currentSubUrl) return;
+      const copied = await copyTextFallback(currentSubUrl);
+      const prev = btn.textContent;
+      btn.textContent = copied ? "✅ Ссылка скопирована" : "⚠️ Выделите ссылку вручную";
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1800);
+    };
 
     document.getElementById("closeToBotBtn").onclick = () => {
       if (tg && typeof tg.close === "function") {
