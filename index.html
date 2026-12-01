@@ -1,244 +1,161 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Maestro VPN</title>
+
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
-      padding: 16px;
-      background: #0c0f17;
-      color: #f4f6fb;
-    }
-    .card {
-      background: #151a26;
-      border: 1px solid #252d40;
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-    .title { font-size: 20px; font-weight: 700; margin: 0 0 8px; }
-    .muted { color: #9aa5be; font-size: 13px; margin: 0 0 12px; }
-    .badge-off {
-      display: inline-block;
-      background: rgba(239, 68, 68, 0.16);
-      color: #f87171;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .badge-on {
-      display: inline-block;
-      background: rgba(34, 197, 94, 0.16);
-      color: #4ade80;
-      border: 1px solid rgba(34, 197, 94, 0.35);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .btn {
-      display: block;
-      width: 100%;
+      padding: 24px 18px;
+      background: #10131c;
+      color: white;
+      font-family: Arial, sans-serif;
       text-align: center;
-      text-decoration: none;
-      border: none;
+    }
+
+    .container {
+      max-width: 420px;
+      margin: 40px auto;
+      padding: 25px;
+      background: #1b2030;
+      border-radius: 20px;
+    }
+
+    h1 {
+      margin-bottom: 8px;
+    }
+
+    .country {
+      margin: 25px 0;
+      padding: 18px;
+      background: #272e40;
+      border-radius: 14px;
+      font-size: 20px;
+    }
+
+    select, button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 15px;
+      border: 0;
       border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 15px;
-      font-weight: 600;
+      font-size: 16px;
+    }
+
+    select {
+      background: #30394f;
+      color: white;
+    }
+
+    button {
+      background: #6b63e8;
+      color: white;
+      font-weight: bold;
       cursor: pointer;
-      background: #2563eb;
-      color: #fff;
-      margin-top: 10px;
     }
-    .btn-secondary {
-      background: #1f2738;
-      color: #e5e7eb;
-      border: 1px solid #2e3952;
+
+    button:disabled {
+      opacity: 0.5;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .tariff-box {
-      background: #101520;
-      border: 1px solid #252d40;
-      border-radius: 12px;
-      padding: 12px;
-    }
-    .tariff-name { font-weight: 700; font-size: 14px; }
-    .tariff-price { color: #60a5fa; font-weight: 700; margin: 4px 0; }
-    .tariff-dev { color: #9aa5be; font-size: 12px; }
-    .locked-note {
-      background: #101520;
-      border: 1px dashed #334155;
-      border-radius: 12px;
-      padding: 14px;
-      color: #cbd5e1;
-      font-size: 13px;
-      line-height: 1.45;
+
+    #status {
+      margin-top: 20px;
+      color: #b7bdd0;
+      font-size: 14px;
     }
   </style>
 </head>
+
 <body>
-  <div class="card">
-    <h1 class="title">Maestro VPN</h1>
-    <div id="statusBadge" class="badge-off">Подписка неактивна</div>
-    <p id="subInfo" class="muted" style="margin-top: 10px;">Оформите подписку, чтобы открыть серверы и подключение в Happ.</p>
-    <div id="activeAccessBlock" style="display: none;">
-      <a id="happBtn" class="btn" href="#">📲 Перейти в Happ</a>
-      <button id="copySubBtn" class="btn btn-secondary" type="button">📋 Скопировать ссылку подписки</button>
-    </div>
-  </div>
+  <div class="container">
+    <h1>Maestro VPN</h1>
+    <p>Ваше защищённое подключение</p>
 
-  <div id="lockedServersCard" class="card">
-    <div class="locked-note">
-      🔒 Доступ к конфигам и списку стран открывается только при активной подписке.
+    <div class="country">
+      🇩🇪 Германия
     </div>
-  </div>
 
-  <div id="unlockedServersCard" class="card" style="display: none;">
-    <div class="tariff-name">🌐 Сервер: 🇩🇪 Германия</div>
-    <div class="muted" style="margin: 6px 0 0;">Персональный доступ активен</div>
-  </div>
+    <label for="client">Выберите приложение:</label>
 
-  <div class="card">
-    <div class="tariff-name">💳 Тарифы</div>
-    <div class="grid">
-      <div class="tariff-box">
-        <div class="tariff-name">1 месяц</div>
-        <div class="tariff-price">120 ₽</div>
-        <div class="tariff-dev">4 устройства</div>
-      </div>
-      <div class="tariff-box">
-        <div class="tariff-name">3 месяца</div>
-        <div class="tariff-price">299 ₽</div>
-        <div class="tariff-dev">4 устройства</div>
-      </div>
-      <div class="tariff-box">
-        <div class="tariff-name">6 месяцев</div>
-        <div class="tariff-price">539 ₽</div>
-        <div class="tariff-dev">4 устройства</div>
-      </div>
-      <div class="tariff-box">
-        <div class="tariff-name">12 месяцев</div>
-        <div class="tariff-price">999 ₽</div>
-        <div class="tariff-dev">5 устройств</div>
-      </div>
-    </div>
-    <button id="closeToBotBtn" class="btn btn-secondary" type="button">↩️ Вернуться в бот для оплаты</button>
+    <select id="client">
+      <option value="happ">Happ</option>
+      <option value="v2raytun">V2RayTun</option>
+    </select>
+
+    <button id="connect" onclick="connect()">
+      Подключиться
+    </button>
+
+    <div id="status">Загрузка...</div>
   </div>
 
   <script>
-    const SUPABASE_URL = "https://eccfkiuynfuaawilsulu.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_kkLntX7_Yl9KBIUiv0PJ0w_muQbKj4X";
-    const SUB_GATEWAY_URL = "https://s-25411.de21.h1cloud.click";
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
 
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-    }
+    // После настройки SSL вставим сюда адрес API H1Cloud.
+    const MINI_APP_API_URL =
+      "https://YOUR_BOT_SERVER_HOST/api/miniapp/session";
 
-    const userId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
+    async function connect() {
+      const status = document.getElementById("status");
+      const button = document.getElementById("connect");
 
-    function renderLocked() {
-      document.getElementById("statusBadge").className = "badge-off";
-      document.getElementById("statusBadge").textContent = "Подписка неактивна";
-      document.getElementById("subInfo").textContent = "Без активной подписки серверы и конфиги скрыты.";
-      document.getElementById("activeAccessBlock").style.display = "none";
-      document.getElementById("unlockedServersCard").style.display = "none";
-      document.getElementById("lockedServersCard").style.display = "block";
-    }
+      const initData = tg.initData;
 
-    function renderUnlocked(sub) {
-      const expDate = sub.expires_at ? new Date(sub.expires_at).toLocaleString("ru-RU") : "";
-      const devices = sub.devices_limit || 4;
-      document.getElementById("statusBadge").className = "badge-on";
-      document.getElementById("statusBadge").textContent = "Подписка активна";
-      document.getElementById("subInfo").textContent = `До: ${expDate} • Устройств: ${devices}`;
-
-      const subUrl = sub.sub_token ? `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(sub.sub_token)}` : "";
-      const happUrl = subUrl ? `happ://add/${encodeURIComponent(subUrl)}` : "";
-
-      const happBtn = document.getElementById("happBtn");
-      happBtn.href = happUrl || "#";
-      happBtn.onclick = (e) => {
-        if (!happUrl) {
-          e.preventDefault();
-          return;
-        }
-        if (tg && typeof tg.openLink === "function") {
-          e.preventDefault();
-          tg.openLink(happUrl);
-        }
-      };
-
-      const copyBtn = document.getElementById("copySubBtn");
-      copyBtn.onclick = async () => {
-        if (!subUrl) return;
-        try {
-          await navigator.clipboard.writeText(subUrl);
-          copyBtn.textContent = "✅ Ссылка скопирована";
-        } catch (_) {
-          copyBtn.textContent = subUrl;
-        }
-      };
-
-      document.getElementById("activeAccessBlock").style.display = subUrl ? "block" : "none";
-      document.getElementById("unlockedServersCard").style.display = "block";
-      document.getElementById("lockedServersCard").style.display = "none";
-    }
-
-    async function checkSubscription() {
-      if (!userId) {
-        renderLocked();
+      if (!initData) {
+        status.textContent =
+          "Откройте Mini App через Telegram.";
         return;
       }
+
+      button.disabled = true;
+      status.textContent = "Получаем вашу подписку...";
+
       try {
-        const url = `${SUPABASE_URL}/rest/v1/vpn_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=is_active,expires_at,devices_limit,sub_token&limit=1`;
-        const res = await fetch(url, {
+        const response = await fetch(MINI_APP_API_URL, {
+          method: "POST",
           headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
-          }
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            initData: initData
+          })
         });
-        if (!res.ok) {
-          renderLocked();
-          return;
+
+        const data = await response.json();
+
+        if (!response.ok || !data.subscription_url) {
+          throw new Error(
+            data.error || "Подписка пока недоступна"
+          );
         }
-        const rows = await res.json();
-        if (!rows || !rows.length) {
-          renderLocked();
-          return;
-        }
-        const row = rows[0];
-        const notExpired = !row.expires_at || new Date(row.expires_at).getTime() > Date.now();
-        if (row.is_active && notExpired) {
-          renderUnlocked(row);
-        } else {
-          renderLocked();
-        }
-      } catch (_) {
-        renderLocked();
+
+        const subscriptionUrl = data.subscription_url;
+
+        // Пока открываем персональную ссылку.
+        // Интеграцию с Happ и V2RayTun настроим отдельно.
+        window.open(subscriptionUrl, "_blank");
+
+        status.textContent = "Ссылка подписки получена.";
+
+      } catch (error) {
+        status.textContent =
+          "Ошибка: " + error.message;
+      } finally {
+        button.disabled = false;
       }
     }
-
-    document.getElementById("closeToBotBtn").onclick = () => {
-      if (tg && typeof tg.close === "function") {
-        tg.close();
-      }
-    };
-
-    checkSubscription();
   </script>
 </body>
 </html>
