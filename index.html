@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -487,6 +488,7 @@
       setActiveApp("v2raytun");
     });
 
+    // Обновлённый запуск Happ / V2RayTun.
     happBtn.addEventListener("click", (e) => {
       e.preventDefault();
 
@@ -502,21 +504,35 @@
         happBtn.classList.add("pressed");
         happBtn.textContent = "Открываем приложение...";
         happNoteEl.textContent =
-          "Если приложение установлено, подтвердите открытие";
+          "Пробуем открыть приложение. Если переход не сработает, скопируйте ссылку подписки.";
 
-        // Переход выполняется непосредственно после нажатия пользователя.
-        window.location.href = appUrl;
+        const link = document.createElement("a");
+        link.href = appUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
 
         setTimeout(() => {
           happBtn.classList.remove("pressed");
           happBtn.textContent =
             selectedApp === "happ" ? "Открыть Happ" : "Открыть V2RayTun";
         }, 2500);
+
       } catch (error) {
-        happNoteEl.textContent = "Не удалось сформировать ссылку приложения";
+        happNoteEl.textContent =
+          "Не удалось сформировать ссылку приложения";
+
+        happBtn.classList.remove("pressed");
+        happBtn.textContent =
+          selectedApp === "happ" ? "Открыть Happ" : "Открыть V2RayTun";
       }
     });
 
+    // Копирование HTTPS-ссылки подписки.
     copyBtn.addEventListener("click", async () => {
       if (!isSubActive || !currentSubToken) {
         happNoteEl.textContent = "Активная подписка не найдена";
