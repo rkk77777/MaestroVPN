@@ -380,12 +380,28 @@
       happBtn.textContent = "Перейти в Happ • Открываем";
       happNoteEl.textContent = `Нажатий: ${clickCount}`;
 
-      if (tg && typeof tg.openLink === "function" && happUrl.startsWith("http")) {
-        tg.openLink(happUrl);
-      } else {
-        window.location.href = happUrl;
-      }
-    });
+ happBtn.addEventListener("click", (e) => {
+  e.preventDefault();
+
+  if (!isSubActive || !currentSubToken) {
+    happNoteEl.textContent =
+      "Подписка неактивна — переход в Happ недоступен";
+    return;
+  }
+
+  const happUrl = buildHappUrl(currentSubToken);
+
+  happBtn.classList.add("pressed");
+  happBtn.textContent = "Открываем Happ...";
+  happNoteEl.textContent = "";
+
+  window.location.href = happUrl;
+
+  setTimeout(() => {
+    happBtn.classList.remove("pressed");
+    happBtn.textContent = "Перейти в Happ";
+  }, 2500);
+});
 
     async function loadAppState() {
       const initData = tg && tg.initData ? tg.initData : "";
