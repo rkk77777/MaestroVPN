@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -5,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maestro VPN</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
   <style>
     :root {
       --bg: #070a10;
@@ -192,10 +194,41 @@
       display: none !important;
     }
 
+    .section-title {
+      font-weight: 700;
+      font-size: 15px;
+      margin-bottom: 10px;
+    }
+
+    .app-choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .app-choice {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 10px;
+      background: var(--card-elevated);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.16s ease, border 0.16s ease;
+    }
+
+    .app-choice.selected {
+      background: rgba(147, 197, 253, 0.16);
+      border-color: rgba(147, 197, 253, 0.65);
+      color: #dbeafe;
+    }
+
     .actions {
       display: flex;
       gap: 10px;
-      margin-top: 16px;
+      margin-top: 14px;
     }
 
     button.btn-white {
@@ -226,10 +259,22 @@
       color: #090d16;
     }
 
-    .section-title {
-      font-weight: 700;
-      font-size: 15px;
-      margin-bottom: 10px;
+    button.btn-secondary {
+      width: 100%;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 650;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
 
     .tariff-grid {
@@ -264,6 +309,7 @@
     }
   </style>
 </head>
+
 <body>
   <div class="space-bg" aria-hidden="true">
     <canvas id="star-canvas"></canvas>
@@ -280,9 +326,10 @@
     <div class="card">
       <h1 class="title">Maestro VPN</h1>
       <p class="sub" id="sub-meta">Проверка подписки...</p>
-      <div id="status-pill" class="status-badge status-wait">Проверяем подписку...</div>
+      <div id="status-pill" class="status-badge status-wait">
+        Проверяем подписку...
+      </div>
 
-      <!-- Показывается только после подтверждения активной подписки -->
       <div id="active-server-block" class="hidden">
         <div class="server-box">
           <div class="server-left">
@@ -294,13 +341,34 @@
           </div>
           <div class="server-tag">Активен</div>
         </div>
-      </div>
 
-      <!-- Белая кнопка «Перейти в Happ» -->
-      <div class="actions">
-        <button type="button" id="happ-btn" class="btn-white">Перейти в Happ</button>
+        <div class="section-title" style="margin-top: 18px;">
+          Выберите приложение
+        </div>
+
+        <div class="app-choices">
+          <button type="button" class="app-choice selected"
+                  id="happ-choice" aria-pressed="true">
+            Happ
+          </button>
+          <button type="button" class="app-choice"
+                  id="v2ray-choice" aria-pressed="false">
+            V2RayTun
+          </button>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="happ-btn" class="btn-white">
+            Открыть Happ
+          </button>
+        </div>
+
+        <button type="button" id="copy-btn" class="btn-secondary">
+          Скопировать ссылку подписки
+        </button>
+
+        <p class="sub" id="happ-note" style="margin-top: 9px;"></p>
       </div>
-      <p class="sub" id="happ-note" style="margin-top: 9px;"></p>
     </div>
 
     <div class="card">
@@ -331,10 +399,16 @@
   </div>
 
   <script>
+    // Адрес backend для проверки подписки
     const BACKEND_URL = "https://app.maestro.aclclouds.online";
+
+    // Адрес gateway для персональных ссылок подписки
     const SUB_GATEWAY_URL = "https://s-25411.de21.h1cloud.click";
 
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const tg = window.Telegram && window.Telegram.WebApp
+      ? window.Telegram.WebApp
+      : null;
+
     if (tg) {
       tg.ready();
       tg.expand();
@@ -346,88 +420,180 @@
     const serverSubEl = document.getElementById("server-sub");
     const happBtn = document.getElementById("happ-btn");
     const happNoteEl = document.getElementById("happ-note");
+    const happChoice = document.getElementById("happ-choice");
+    const v2rayChoice = document.getElementById("v2ray-choice");
+    const copyBtn = document.getElementById("copy-btn");
 
     let isSubActive = false;
     let currentSubToken = null;
-    let clickCount = 0;
+    let selectedApp = "happ";
 
     function setInactiveState(descText) {
       isSubActive = false;
       currentSubToken = null;
+
       activeServerBlockEl.classList.add("hidden");
       statusPillEl.textContent = "Подписка неактивна";
       statusPillEl.className = "status-badge status-off";
       subMetaEl.textContent = descText;
     }
 
-    function buildHappUrl(subToken) {
-      const personalSubUrl = `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(subToken)}`;
-      return `happ://add/${encodeURIComponent(personalSubUrl)}`;
+    function setActiveApp(app) {
+      selectedApp = app;
+
+      if (app === "happ") {
+        happChoice.classList.add("selected");
+        v2rayChoice.classList.remove("selected");
+
+        happChoice.setAttribute("aria-pressed", "true");
+        v2rayChoice.setAttribute("aria-pressed", "false");
+
+        happBtn.textContent = "Открыть Happ";
+      } else {
+        v2rayChoice.classList.add("selected");
+        happChoice.classList.remove("selected");
+
+        v2rayChoice.setAttribute("aria-pressed", "true");
+        happChoice.setAttribute("aria-pressed", "false");
+
+        happBtn.textContent = "Открыть V2RayTun";
+      }
+
+      happNoteEl.textContent = "";
     }
 
+    // Формируем обычную персональную HTTPS-ссылку подписки
+    function buildSubscriptionUrl(subToken) {
+      return `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(subToken)}`;
+    }
+
+    // Формируем ссылку для выбранного приложения
+    function buildAppUrl(subToken) {
+      const subscriptionUrl = buildSubscriptionUrl(subToken);
+
+      if (selectedApp === "happ") {
+        return `happ://add/${encodeURIComponent(subscriptionUrl)}`;
+      }
+
+      return `v2raytun://import/${encodeURIComponent(subscriptionUrl)}`;
+    }
+
+    happChoice.addEventListener("click", () => {
+      setActiveApp("happ");
+    });
+
+    v2rayChoice.addEventListener("click", () => {
+      setActiveApp("v2raytun");
+    });
+
+    // Открытие выбранного приложения
     happBtn.addEventListener("click", (e) => {
       e.preventDefault();
-      clickCount += 1;
-      happBtn.classList.add("pressed");
 
       if (!isSubActive || !currentSubToken) {
-        happBtn.textContent = "Перейти в Happ";
-        happNoteEl.textContent = "Подписка неактивна — переход в Happ недоступен";
+        happNoteEl.textContent =
+          "Сначала дождитесь подтверждения активной подписки";
         return;
       }
 
-      const happUrl = buildHappUrl(currentSubToken);
-      happBtn.textContent = "Перейти в Happ • Открываем";
-      happNoteEl.textContent = `Нажатий: ${clickCount}`;
+      const appUrl = buildAppUrl(currentSubToken);
 
- happBtn.addEventListener("click", (e) => {
-  e.preventDefault();
+      happBtn.classList.add("pressed");
+      happBtn.textContent = "Открываем приложение...";
+      happNoteEl.textContent =
+        "Если приложение установлено, подтвердите открытие";
 
-  if (!isSubActive || !currentSubToken) {
-    happNoteEl.textContent =
-      "Подписка неактивна — переход в Happ недоступен";
-    return;
-  }
+      window.location.href = appUrl;
 
-  const happUrl = buildHappUrl(currentSubToken);
+      setTimeout(() => {
+        happBtn.classList.remove("pressed");
+        happBtn.textContent =
+          selectedApp === "happ" ? "Открыть Happ" : "Открыть V2RayTun";
+      }, 2500);
+    });
 
-  happBtn.classList.add("pressed");
-  happBtn.textContent = "Открываем Happ...";
-  happNoteEl.textContent = "";
-
-  window.location.href = happUrl;
-
-  setTimeout(() => {
-    happBtn.classList.remove("pressed");
-    happBtn.textContent = "Перейти в Happ";
-  }, 2500);
-});
-
-    async function loadAppState() {
-      const initData = tg && tg.initData ? tg.initData : "";
-      if (!initData) {
-        setInactiveState("Откройте Mini App через кнопку в боте Telegram");
+    // Копирование персональной HTTPS-ссылки
+    copyBtn.addEventListener("click", async () => {
+      if (!isSubActive || !currentSubToken) {
+        happNoteEl.textContent = "Активная подписка не найдена";
         return;
       }
+
+      const subscriptionUrl = buildSubscriptionUrl(currentSubToken);
 
       try {
-        const res = await fetch(`${BACKEND_URL}/api/miniapp/session`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ initData }),
-        });
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(subscriptionUrl);
+        } else {
+          const temp = document.createElement("textarea");
+          temp.value = subscriptionUrl;
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+
+          const copied = document.execCommand("copy");
+          document.body.removeChild(temp);
+
+          if (!copied) {
+            throw new Error("Не удалось скопировать ссылку");
+          }
+        }
+
+        happNoteEl.textContent = "Ссылка подписки скопирована";
+      } catch (error) {
+        happNoteEl.textContent =
+          "Не удалось скопировать. Попробуйте ещё раз";
+      }
+    });
+
+    // Проверка подписки на backend
+    async function loadAppState() {
+      const initData = tg && tg.initData ? tg.initData : "";
+
+      if (!initData) {
+        setInactiveState(
+          "Откройте Mini App через кнопку в боте Telegram"
+        );
+        return;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+      try {
+        const res = await fetch(
+          `${BACKEND_URL}/api/miniapp/session`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ initData }),
+            signal: controller.signal
+          }
+        );
 
         const data = await res.json().catch(() => ({}));
+
         if (!res.ok || !data.valid) {
-          setInactiveState("Оформите тариф или активируйте код в боте");
+          setInactiveState(
+            "Не удалось подтвердить сессию. Откройте Mini App через бота"
+          );
           return;
         }
 
         const sub = data.subscription || {};
-        if (data.sub_state === "active" && sub.is_active && sub.sub_token) {
+
+        if (
+          data.sub_state === "active" &&
+          sub.is_active &&
+          sub.sub_token
+        ) {
           const expFormatted = sub.expires_at
             ? new Date(sub.expires_at).toLocaleDateString("ru-RU")
             : "бессрочно";
+
           const devLimit = sub.devices_limit || 4;
 
           isSubActive = true;
@@ -435,22 +601,44 @@
 
           statusPillEl.textContent = "Подписка активна";
           statusPillEl.className = "status-badge status-ok";
-          subMetaEl.textContent = `До: ${expFormatted} • Устройств: ${devLimit}`;
-          serverSubEl.textContent = `Лимит устройств: ${devLimit}`;
+
+          subMetaEl.textContent =
+            `До: ${expFormatted} • Устройств: ${devLimit}`;
+
+          serverSubEl.textContent =
+            `Лимит устройств: ${devLimit}`;
+
           activeServerBlockEl.classList.remove("hidden");
         } else if (data.sub_state === "expired") {
-          setInactiveState("Срок подписки закончился — продлите тариф в боте");
+          setInactiveState(
+            "Срок подписки закончился — продлите тариф в боте"
+          );
         } else {
-          setInactiveState("Оформите тариф или активируйте код в боте");
+          setInactiveState(
+            "Оформите тариф или активируйте код в боте"
+          );
         }
-      } catch (_) {
-        setInactiveState("Оформите тариф или активируйте код в боте");
+
+      } catch (error) {
+        if (error && error.name === "AbortError") {
+          setInactiveState(
+            "Сервер не ответил за 12 секунд. Попробуйте открыть Mini App ещё раз"
+          );
+        } else {
+          setInactiveState(
+            "Не удалось связаться с сервером проверки подписки"
+          );
+        }
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 
+    // Звёздный фон
     (function initCanvasStars() {
       const canvas = document.getElementById("star-canvas");
       if (!canvas) return;
+
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
@@ -462,8 +650,10 @@
         dpr = Math.min(window.devicePixelRatio || 1, 2);
         width = window.innerWidth;
         height = window.innerHeight;
+
         canvas.width = Math.floor(width * dpr);
         canvas.height = Math.floor(height * dpr);
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
@@ -481,7 +671,9 @@
       function spawnFallingStar(initial) {
         return {
           x: Math.random() * (width || 400),
-          y: initial ? Math.random() * (height || 800) : -30 - Math.random() * 120,
+          y: initial
+            ? Math.random() * (height || 800)
+            : -30 - Math.random() * 120,
           vx: (Math.random() - 0.35) * 0.22,
           vy: 0.35 + Math.random() * 0.45,
           len: 26 + Math.random() * 28,
@@ -489,24 +681,35 @@
         };
       }
 
-      const fallingStars = Array.from({ length: 14 }, () => spawnFallingStar(true));
+      const fallingStars = Array.from(
+        { length: 14 },
+        () => spawnFallingStar(true)
+      );
 
       let tick = 0;
+
       function frame() {
         tick += 1;
         ctx.clearRect(0, 0, width, height);
 
         for (let i = 0; i < staticStars.length; i++) {
           const s = staticStars[i];
-          const alpha = 0.22 + 0.72 * (0.5 + 0.5 * Math.sin(tick * s.speed + s.phase));
+
+          const alpha =
+            0.22 +
+            0.72 *
+            (0.5 + 0.5 * Math.sin(tick * s.speed + s.phase));
+
           ctx.beginPath();
           ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+          ctx.fillStyle =
+            `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
           ctx.fill();
         }
 
         for (let i = 0; i < fallingStars.length; i++) {
           const f = fallingStars[i];
+
           f.x += f.vx;
           f.y += f.vy;
 
@@ -514,9 +717,15 @@
           const tailX = f.x - (f.vx / norm) * f.len;
           const tailY = f.y - (f.vy / norm) * f.len;
 
-          const grad = ctx.createLinearGradient(tailX, tailY, f.x, f.y);
+          const grad = ctx.createLinearGradient(
+            tailX, tailY, f.x, f.y
+          );
+
           grad.addColorStop(0, "rgba(255, 255, 255, 0)");
-          grad.addColorStop(1, `rgba(255, 255, 255, ${f.alpha.toFixed(3)})`);
+          grad.addColorStop(
+            1,
+            `rgba(255, 255, 255, ${f.alpha.toFixed(3)})`
+          );
 
           ctx.strokeStyle = grad;
           ctx.lineWidth = 1.6;
@@ -528,10 +737,15 @@
 
           ctx.beginPath();
           ctx.arc(f.x, f.y, 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.15).toFixed(3)})`;
+          ctx.fillStyle =
+            `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.15).toFixed(3)})`;
           ctx.fill();
 
-          if (f.y - f.len > height + 20 || f.x < -40 || f.x > width + 40) {
+          if (
+            f.y - f.len > height + 20 ||
+            f.x < -40 ||
+            f.x > width + 40
+          ) {
             fallingStars[i] = spawnFallingStar(false);
           }
         }
