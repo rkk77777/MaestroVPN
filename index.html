@@ -399,11 +399,10 @@
   </div>
 
   <script>
-    // Адрес backend для проверки подписки
     const BACKEND_URL = "https://app.maestro.aclclouds.online";
 
-    // Адрес gateway для персональных ссылок подписки
-    const SUB_GATEWAY_URL = "https://s-25411.de21.h1cloud.click";
+    // Исправленный адрес VPN gateway
+    const SUB_GATEWAY_URL = "https://s-25411.de21.h1clayd.click";
 
     const tg = window.Telegram && window.Telegram.WebApp
       ? window.Telegram.WebApp
@@ -462,12 +461,10 @@
       happNoteEl.textContent = "";
     }
 
-    // Формируем обычную персональную HTTPS-ссылку подписки
     function buildSubscriptionUrl(subToken) {
       return `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(subToken)}`;
     }
 
-    // Формируем ссылку для выбранного приложения
     function buildAppUrl(subToken) {
       const subscriptionUrl = buildSubscriptionUrl(subToken);
 
@@ -486,7 +483,6 @@
       setActiveApp("v2raytun");
     });
 
-    // Открытие выбранного приложения
     happBtn.addEventListener("click", (e) => {
       e.preventDefault();
 
@@ -512,7 +508,6 @@
       }, 2500);
     });
 
-    // Копирование персональной HTTPS-ссылки
     copyBtn.addEventListener("click", async () => {
       if (!isSubActive || !currentSubToken) {
         happNoteEl.textContent = "Активная подписка не найдена";
@@ -547,7 +542,6 @@
       }
     });
 
-    // Проверка подписки на backend
     async function loadAppState() {
       const initData = tg && tg.initData ? tg.initData : "";
 
@@ -634,7 +628,6 @@
       }
     }
 
-    // Звёздный фон
     (function initCanvasStars() {
       const canvas = document.getElementById("star-canvas");
       if (!canvas) return;
