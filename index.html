@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -399,10 +398,9 @@
   </div>
 
   <script>
+    // Backend Maestro VPN. Он же обслуживает персональные /sub/{token}.
     const BACKEND_URL = "https://app.maestro.aclclouds.online";
-
-    // Исправленный адрес VPN gateway
-    const SUB_GATEWAY_URL = "https://s-25411.de21.h1clayd.click";
+    const SUB_GATEWAY_URL = BACKEND_URL;
 
     const tg = window.Telegram && window.Telegram.WebApp
       ? window.Telegram.WebApp
@@ -461,18 +459,24 @@
       happNoteEl.textContent = "";
     }
 
+    // Персональная ссылка пользователя.
     function buildSubscriptionUrl(subToken) {
+      if (!subToken) {
+        throw new Error("Subscription token is missing");
+      }
+
       return `${SUB_GATEWAY_URL}/sub/${encodeURIComponent(subToken)}`;
     }
 
     function buildAppUrl(subToken) {
       const subscriptionUrl = buildSubscriptionUrl(subToken);
+      const encodedUrl = encodeURIComponent(subscriptionUrl);
 
       if (selectedApp === "happ") {
-        return `happ://add/${encodeURIComponent(subscriptionUrl)}`;
+        return `happ://add/${encodedUrl}`;
       }
 
-      return `v2raytun://import/${encodeURIComponent(subscriptionUrl)}`;
+      return `v2raytun://import/${encodedUrl}`;
     }
 
     happChoice.addEventListener("click", () => {
@@ -492,20 +496,25 @@
         return;
       }
 
-      const appUrl = buildAppUrl(currentSubToken);
+      try {
+        const appUrl = buildAppUrl(currentSubToken);
 
-      happBtn.classList.add("pressed");
-      happBtn.textContent = "Открываем приложение...";
-      happNoteEl.textContent =
-        "Если приложение установлено, подтвердите открытие";
+        happBtn.classList.add("pressed");
+        happBtn.textContent = "Открываем приложение...";
+        happNoteEl.textContent =
+          "Если приложение установлено, подтвердите открытие";
 
-      window.location.href = appUrl;
+        // Переход выполняется непосредственно после нажатия пользователя.
+        window.location.href = appUrl;
 
-      setTimeout(() => {
-        happBtn.classList.remove("pressed");
-        happBtn.textContent =
-          selectedApp === "happ" ? "Открыть Happ" : "Открыть V2RayTun";
-      }, 2500);
+        setTimeout(() => {
+          happBtn.classList.remove("pressed");
+          happBtn.textContent =
+            selectedApp === "happ" ? "Открыть Happ" : "Открыть V2RayTun";
+        }, 2500);
+      } catch (error) {
+        happNoteEl.textContent = "Не удалось сформировать ссылку приложения";
+      }
     });
 
     copyBtn.addEventListener("click", async () => {
@@ -514,9 +523,9 @@
         return;
       }
 
-      const subscriptionUrl = buildSubscriptionUrl(currentSubToken);
-
       try {
+        const subscriptionUrl = buildSubscriptionUrl(currentSubToken);
+
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(subscriptionUrl);
         } else {
@@ -582,7 +591,8 @@
         if (
           data.sub_state === "active" &&
           sub.is_active &&
-          sub.sub_token
+          typeof sub.sub_token === "string" &&
+          sub.sub_token.length > 0
         ) {
           const expFormatted = sub.expires_at
             ? new Date(sub.expires_at).toLocaleDateString("ru-RU")
